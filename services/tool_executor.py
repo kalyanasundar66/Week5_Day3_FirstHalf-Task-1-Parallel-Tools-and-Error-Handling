@@ -1,42 +1,33 @@
+
 import asyncio
 import json
 
-from tools.order_tools import (
-    get_order_status,
-    get_customer
-)
+from tools.order_tools import get_order_status, get_customer
 
 
-# Available Python functions
 AVAILABLE_TOOLS = {
     "get_order_status": get_order_status,
     "get_customer": get_customer,
 }
 
-
 async def execute_one_tool(tool_call):
-    """
-    Execute one tool call safely.
-
-    Returns the original tool_call_id and the result.
-    Errors are returned as JSON instead of crashing the loop.
-    """
+    """Execute one tool call safely and return its result."""
 
     tool_call_id = tool_call.id
+    function_name = tool_call.function.name
+    raw_arguments = tool_call.function.arguments
 
     try:
-        function_name = tool_call.function.name
-        arguments = json.loads(tool_call.function.arguments)
-
         if function_name not in AVAILABLE_TOOLS:
-            raise ValueError(
-                f"Unknown tool: {function_name}"
-            )
+            raise ValueError(f"Unknown tool: {function_name}")
+
+        arguments = json.loads(raw_arguments)
+
+        if not isinstance(arguments, dict):
+            raise ValueError("Tool arguments must be a JSON object")
 
         function = AVAILABLE_TOOLS[function_name]
 
-        # Run synchronous Python functions without blocking
-        # the event loop.
         result = await asyncio.to_thread(
             lambda: function(**arguments)
         )
@@ -48,40 +39,27 @@ async def execute_one_tool(tool_call):
         }
 
     except json.JSONDecodeError:
-        error = {
-            "error": "Invalid JSON arguments"
-        }
+        error_message = "Invalid JSON arguments"
 
-    except TypeError as exc:
-        error = {
-            "error": f"Invalid arguments: {str(exc)}"
-        }
+    except TypeError as error:
+        error_message = f"Invalid arguments: {error}"
 
-    except Exception as exc:
-        error = {
-            "error": str(exc)
-        }
+    except ValueError as error:
+        error_message = str(error)
+
+    except Exception:
+        error_message = "Tool execution failed"
 
     return {
         "tool_call_id": tool_call_id,
         "role": "tool",
-        "content": json.dumps(error)
+        "content": json.dumps({"error": error_message})
     }
 
 
 async def execute_tools_parallel(tool_calls):
-    """
-    Execute multiple independent tools concurrently.
-
-    asyncio.gather preserves the original input order,
-    regardless of which tool finishes first.
-    """
-
+    """Execute multiple tool calls concurrently."""
     results = await asyncio.gather(
-        *[
-            execute_one_tool(tool_call)
-            for tool_call in tool_calls
-        ]
+        *(execute_one_tool(tool_call) for tool_call in tool_calls)
     )
-
     return results

@@ -1,6 +1,7 @@
 import asyncio
 import json
 from types import SimpleNamespace
+from main import format_tool_error
 
 import pytest
 
@@ -79,3 +80,43 @@ async def test_invalid_json():
     assert json.loads(result["content"]) == {
         "error": "Invalid JSON arguments"
     }
+
+
+def test_assistant_message_for_unknown_order():
+    result = {
+        "content": json.dumps({"error": "Order 9999 not found"})
+    }
+
+    message = format_tool_error(result)
+
+    assert "check the order ID" in message
+
+
+def test_assistant_message_for_invalid_arguments():
+    result = {
+        "content": json.dumps({"error": "Invalid arguments: missing order_id"})
+    }
+
+    message = format_tool_error(result)
+
+    assert "required arguments" in message
+
+
+def test_assistant_message_for_unknown_tool():
+    result = {
+        "content": json.dumps({"error": "Unknown tool: delete_customer"})
+    }
+
+    message = format_tool_error(result)
+
+    assert "tool is unavailable" in message
+
+
+def test_assistant_message_for_invalid_json():
+    result = {
+        "content": json.dumps({"error": "Invalid JSON arguments"})
+    }
+
+    message = format_tool_error(result)
+
+    assert "incorrectly formatted" in message
