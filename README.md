@@ -4,9 +4,9 @@
 
 This project demonstrates parallel tool execution, asynchronous programming, LLM tool calling, and error handling using Python, `asyncio`, and an OpenAI-compatible LLM API.
 
-The application allows an LLM to request multiple independent tools, executes the requested tools concurrently, and returns their results using the corresponding `tool_call_id`.
+The application allows an LLM to request multiple independent tools in a single response, executes the requested tools concurrently, and returns their results using the corresponding `tool_call_id`.
 
-It also handles tool execution failures without terminating the application and allows the LLM to recover from errors by providing appropriate user-friendly responses.
+It also handles tool execution failures without terminating the application and allows the LLM to interpret error results and generate appropriate user-friendly responses.
 
 ## Objectives
 
@@ -23,7 +23,7 @@ It also handles tool execution failures without terminating the application and 
 - Implement a reusable asynchronous LLM tool-calling loop.
 - Enable parallel tool calls using `parallel_tool_calls=True`.
 - Verify multiple tool calls returned in a single LLM response.
-- Test end-to-end LLM error recovery for four error scenarios.
+- Demonstrate live LLM error recovery for four error scenarios.
 - Prevent unlimited tool-calling loops using a maximum round limit.
 
 ## Project Structure
@@ -118,36 +118,31 @@ async def execute_tools_parallel(tool_calls):
 
 The synchronous tool functions are executed using `asyncio.to_thread()` so independent calls can run concurrently without blocking the event loop.
 
-### Parallel Execution Demonstration
+### Manual Parallel Execution Demonstration
 
-The application executes three independent operations:
+The application first uses three manually prepared tool calls to demonstrate concurrent execution.
+
+The manually prepared operations are:
 
 1. Retrieve order 1001.
 2. Retrieve order 1002.
 3. Retrieve customer 5.
 
-Example output:
+Actual terminal output:
 
 ```text
-========== PARALLEL TOOL EXECUTION ==========
+========== MANUAL PARALLEL TOOL EXECUTION ==========
 
-Tool calls in one round: 3
+Manual tool calls prepared: 3
 Executing all three independent tools concurrently...
-
-Tool result [parallel_order_1001]:
-{"order_id": "1001", "customer_id": "5",
- "product": "Laptop", "status": "Shipped", "amount": 55000}
-
-Tool result [parallel_order_1002]:
-{"order_id": "1002", "customer_id": "5",
- "product": "Wireless Mouse", "status": "Processing", "amount": 1500}
-
-Tool result [parallel_customer_5]:
-{"customer_id": "5", "name": "John Smith",
- "email": "john@example.com"}
+Tool result [parallel_order_1001]: {"order_id": "1001", "customer_id": "5", "product": "Laptop", "status": "Shipped", "amount": 55000}
+Tool result [parallel_order_1002]: {"order_id": "1002", "customer_id": "5", "product": "Wireless Mouse", "status": "Processing", "amount": 1500}
+Tool result [parallel_customer_5]: {"customer_id": "5", "name": "John Smith", "email": "john@example.com"}
 ```
 
-This demonstration uses a controlled batch of three independent tool calls to verify concurrent execution.
+This is a manually prepared demonstration, not an LLM-generated tool-call response.
+
+The live LLM parallel tool-calling demonstration is documented separately below.
 
 ## Tool Call ID Handling
 
@@ -165,7 +160,9 @@ return {
 }
 ```
 
-The results are appended to the conversation using their original tool call IDs.
+The results are appended to the conversation using their original tool-call IDs.
+
+This is important when multiple tools are requested in the same assistant response because each result must be associated with its corresponding tool call.
 
 ## Error Handling
 
@@ -191,7 +188,7 @@ Example:
 
 ```json
 {
-    "error": "Invalid arguments: get_order_status() got an unexpected keyword argument 'wrong_id'"
+    "error": "Invalid arguments: get_order_status() got an unexpected keyword argument 'wrong_field'"
 }
 ```
 
@@ -203,7 +200,7 @@ Example:
 
 ```json
 {
-    "error": "Unknown tool: delete_customer"
+    "error": "Unknown tool: unknown_tool"
 }
 ```
 
@@ -219,7 +216,7 @@ Example:
 }
 ```
 
-Errors are returned as tool results instead of terminating the application.
+Errors are returned as structured tool results instead of terminating the application.
 
 ## Parallel Error Handling Demonstration
 
@@ -229,23 +226,15 @@ The application executes three operations concurrently:
 - Retrieve nonexistent order 9999.
 - Retrieve customer 5.
 
-Example output:
+Actual terminal output:
 
 ```text
 ========== PARALLEL ERROR HANDLING ==========
 
 Executing three tools in parallel, including an invalid order...
-
-Tool result [error_order_1001]:
-{"order_id": "1001", "customer_id": "5",
- "product": "Laptop", "status": "Shipped", "amount": 55000}
-
-Error result:
-{"error": "Order 9999 not found"}
-
-Tool result [error_customer_5]:
-{"customer_id": "5", "name": "John Smith",
- "email": "john@example.com"}
+Tool result [error_order_1001]: {"order_id": "1001", "customer_id": "5", "product": "Laptop", "status": "Shipped", "amount": 55000}
+Error result: {"error": "Order 9999 not found"}
+Tool result [error_customer_5]: {"customer_id": "5", "name": "John Smith", "email": "john@example.com"}
 ```
 
 The failure of one tool does not prevent the other independent tools from completing.
@@ -276,20 +265,27 @@ Parallel tool execution is enabled using:
 parallel_tool_calls=True
 ```
 
-The model can request multiple independent tools in the same response. Actual grouping depends on the model's tool-selection behaviour and provider support.
+The system prompt gives general instructions to identify independent information requests and request the necessary tools together.
+
+It does not specify the exact three tool calls for the demonstration question.
+
+The model decides which tools are needed based on the user's request.
 
 ## LLM Parallel Tool-Call Verification
 
-### Groq API Configuration
+### API Configuration
 
-The live application was tested using the following configuration:
+The live application was tested using the Groq API through the OpenAI-compatible Python SDK.
+
+Configuration in `.env`:
 
 ```env
+OPENAI_API_KEY=your_groq_api_key
 OPENAI_BASE_URL=https://api.groq.com/openai/v1
 MODEL_NAME=qwen/qwen3.8-27b
 ```
 
-The API key is stored separately in `.env` and must never be committed to GitHub.
+The actual API key is stored separately in `.env` and must never be committed to GitHub.
 
 ### Actual Live LLM Execution
 
@@ -299,7 +295,7 @@ User request:
 Status of orders 1001 and 1002 and customer 5
 ```
 
-Actual output:
+Actual terminal output from the successful live run:
 
 ```text
 ========== LLM TOOL-CALLING DEMO ==========
@@ -307,23 +303,34 @@ Actual output:
 USER: Status of orders 1001 and 1002 and customer 5
 
 Tool calls in round 1: 3
+Tool result [jn7jb9m6t]: {"order_id": "1001", "customer_id": "5", "product": "Laptop", "status": "Shipped", "amount": 55000}
+Tool result [b3s9gnrkn]: {"order_id": "1002", "customer_id": "5", "product": "Wireless Mouse", "status": "Processing", "amount": 1500}
+Tool result [8924hgy8q]: {"customer_id": "5", "name": "John Smith", "email": "john@example.com"}
 
-Tool result [order 1001]:
-{"order_id": "1001", "customer_id": "5",
- "product": "Laptop", "status": "Shipped", "amount": 55000}
+Assistant: Here's the information you requested:
 
-Tool result [order 1002]:
-{"order_id": "1002", "customer_id": "5",
- "product": "Wireless Mouse", "status": "Processing", "amount": 1500}
+**Order 1001**
+- Customer: John Smith (ID 5)
+- Product: Laptop
+- Status: Shipped
+- Amount: 55,000
 
-Tool result [customer 5]:
-{"customer_id": "5", "name": "John Smith",
- "email": "john@example.com"}
+**Order 1002**
+- Customer: John Smith (ID 5)
+- Product: Wireless Mouse
+- Status: Processing
+- Amount: 1,500
+
+**Customer 5**
+- Name: John Smith
+- Email: john@example.com
+
+Let me know if you need any further details!
 ```
 
-The assistant successfully returned the information for both orders and the customer.
+The live model independently requested three tools in the same assistant response.
 
-**Important:** This live execution demonstrates that the model requested all three independent tools in a single assistant response.
+All three tool results were returned with their corresponding tool-call IDs, and the LLM generated a final response using the returned information.
 
 ### Automated Parallel Tool-Call Verification
 
@@ -343,12 +350,29 @@ This provides deterministic verification of the application's parallel tool-call
 
 ## LLM Error Recovery
 
-The application demonstrates error recovery through the LLM tool-calling workflow.
+The application demonstrates how the LLM can interpret tool execution errors and generate user-friendly responses.
 
-Example request:
+Four controlled error scenarios are used to verify this behaviour.
+
+### Error-Recovery Test Approach
+
+The recovery demonstration:
+
+1. Creates a controlled tool-call scenario.
+2. Executes the tool using the existing tool executor.
+3. Receives the structured error result.
+4. Adds the error result to the conversation with the matching tool-call ID.
+5. Sends the conversation to the live LLM.
+6. Receives and displays the assistant's recovery response.
+
+**Important:** These are deliberately injected tool-error scenarios. They test the LLM's ability to interpret and explain errors; they do not claim that the model independently generated every invalid tool call.
+
+### 1. Unknown Order Recovery
+
+User request:
 
 ```text
-Please check order 9999 and tell me its status.
+Please check order 9999.
 ```
 
 Tool result:
@@ -359,59 +383,112 @@ Tool result:
 }
 ```
 
-Example assistant response:
+Actual live assistant response:
 
 ```text
-I couldn't find any order with the ID 9999.
+I’m sorry, but I couldn’t find an order with the ID 9999.
 
-Could you double-check the order number
-and provide the correct ID?
+Could you please double-check the order number and provide it again? If you're unsure of the ID, you might also be able to look it up in your order history or confirmation email.
 ```
 
-The LLM receives the error as a tool message and generates a user-friendly response.
+### 2. Invalid Arguments Recovery
 
-### Four Error-Recovery Scenarios
-
-The following four scenarios are tested:
-
-| Error scenario | Tool error |
-|---|---|
-| Unknown order | Order 9999 not found |
-| Invalid arguments | Incorrect or missing tool arguments |
-| Unknown tool | Unknown tool: delete_customer |
-| Invalid JSON | Invalid JSON arguments |
-
-### Final Assistant Responses
-
-The automated recovery tests verify these final responses:
-
-**1. Unknown order**
+User request:
 
 ```text
-I could not find order 9999. Please check the order ID.
+Please check the order status.
 ```
 
-**2. Invalid arguments**
+Tool result:
+
+```json
+{
+    "error": "Invalid arguments: get_order_status() got an unexpected keyword argument 'wrong_field'"
+}
+```
+
+Actual live assistant response:
 
 ```text
-The order lookup failed because a required argument was missing.
+I apologize for the error in my previous attempt to check your order status. It seems there was an issue with the parameters I passed to the system.
+
+To help me check your order status accurately, could you please provide your order number?
 ```
 
-**3. Unknown tool**
+### 3. Unknown Tool Recovery
+
+User request:
 
 ```text
-The requested tool is unavailable.
-I cannot delete this customer.
+Please perform the requested order operation.
 ```
 
-**4. Invalid JSON**
+Tool result:
+
+```json
+{
+    "error": "Unknown tool: unknown_tool"
+}
+```
+
+Actual live assistant response:
 
 ```text
-The tool arguments were incorrectly formatted.
-Please try again.
+I’m sorry, but I encountered an error while attempting to perform the order operation. The system returned an “Unknown tool” error, which typically means the specific operation or command wasn’t recognized.
+
+To help me assist you correctly, could you please clarify:
+
+1. What specific order operation you’d like to perform (e.g., cancel, modify, track, update shipping)?
+2. Do you have any additional details, such as the order ID?
+
+I don’t want to guess or invent any order or customer details—your confirmation will help me proceed accurately.
 ```
 
-### Automated End-to-End Error Recovery Tests
+### 4. Invalid JSON Recovery
+
+User request:
+
+```text
+Please check order 1001.
+```
+
+The executor receives deliberately malformed JSON arguments.
+
+Tool result:
+
+```json
+{
+    "error": "Invalid JSON arguments"
+}
+```
+
+Actual live assistant response:
+
+```text
+It looks like there was a technical glitch when I tried to look up order 1001. This wasn't due to anything you did wrong—it was an internal error in my system.
+
+Could you please try asking me to check order 1001 again?
+```
+
+### Invalid JSON Compatibility Handling
+
+The provider validates JSON inside assistant tool-call messages.
+
+Therefore, the invalid-JSON recovery demonstration uses valid placeholder arguments in the conversation's assistant tool-call message while passing the original malformed JSON directly to the local executor.
+
+This allows the executor to produce the actual invalid-JSON error and the live LLM to receive that error as a tool result.
+
+### LLM Error Recovery Fallback
+
+The application includes `format_tool_error()` as a fallback for cases where the LLM recovery request fails.
+
+When the LLM API successfully generates a response, its response is used.
+
+If the LLM request fails, the application can use the fallback formatter to provide a friendly error message.
+
+This avoids leaving the user without an explanation when the recovery API request cannot be completed.
+
+## Automated End-to-End Error Recovery Tests
 
 Four additional tests verify that the `ask_llm()` workflow correctly handles tool execution errors.
 
@@ -430,6 +507,8 @@ Each test verifies:
 - The assistant returns a final text response.
 
 The automated LLM responses are mocked so these tests run deterministically without requiring external API calls.
+
+The live recovery demonstrations described above are separate from these mocked automated tests.
 
 ## Installation
 
@@ -489,10 +568,13 @@ python main.py
 
 The application demonstrates:
 
-1. Parallel execution of three independent tools.
+1. Manual parallel execution of three independent tools.
 2. Parallel execution with an unknown order.
 3. Live LLM parallel tool calling.
-4. LLM error recovery for an unknown order.
+4. Live LLM recovery from an unknown order.
+5. Live LLM recovery from invalid arguments.
+6. Live LLM recovery from an unknown tool.
+7. Live LLM recovery from invalid JSON.
 
 ## Automated Testing
 
@@ -516,13 +598,13 @@ pytest -v tests/test_parallel_execution.py
 pytest -v tests/test_error_handling.py
 ```
 
-### Display Error-Recovery Responses
+### Display Test Output
 
 ```powershell
 pytest -s -v tests/test_error_handling.py
 ```
 
-The `-s` option displays the assistant responses printed during the tests.
+The `-s` option displays output printed during test execution.
 
 ## Test Coverage
 
@@ -553,7 +635,7 @@ The `-s` option displays the assistant responses printed during the tests.
 
 ## Verified Test Results
 
-The complete test suite was executed successfully.
+The complete test suite was executed successfully after the application changes.
 
 Command:
 
@@ -564,6 +646,8 @@ pytest -v
 Latest verified output:
 
 ```text
+platform win32 -- Python 3.14.10
+
 collected 15 items
 
 tests/test_error_handling.py::test_unknown_order PASSED
@@ -582,9 +666,7 @@ tests/test_parallel_execution.py::test_three_tools_execute_concurrently PASSED
 tests/test_parallel_execution.py::test_tools_reach_execution_concurrently PASSED
 tests/test_parallel_execution.py::test_llm_requests_three_tools_in_one_round PASSED
 
-========================
-15 passed in 2.67s
-========================
+======================== 15 passed in 3.66s ========================
 ```
 
 **All 15 automated tests passed.**
@@ -611,7 +693,6 @@ git diff --check
 - pytest
 - pytest-asyncio
 - JSON
-- Threading
 
 ## Key Concepts Learned
 
@@ -624,6 +705,8 @@ git diff --check
 - Tool-call ID preservation.
 - Structured error handling.
 - Error recovery through LLM tool responses.
+- Handling malformed tool arguments.
+- Provider compatibility considerations.
 - Mocking asynchronous API responses.
 - Automated testing with pytest.
 - Testing concurrent execution.
@@ -643,4 +726,4 @@ Repository: https://github.com/kalyanasundar66/Week5_Day3_FirstHalf-Task-1-Paral
 
 **Topic:** Parallel Tools and Error Handling
 
-**Status:** Implementation complete; live parallel tool calling verified; 15 automated tests passed.
+**Status:** Implementation complete; live parallel tool calling verified; four live LLM error-recovery demonstrations completed; 15 automated tests passed.

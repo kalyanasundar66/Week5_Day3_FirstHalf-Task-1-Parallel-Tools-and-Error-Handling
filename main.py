@@ -48,7 +48,7 @@ async def execute_required_tools_parallel():
         )
     ]
 
-    print("\nTool calls in one round: 3")
+    print("\nManual tool calls prepared: 3")
     print("Executing all three independent tools concurrently...")
 
     results = await execute_tools_parallel(tool_calls)
@@ -155,24 +155,18 @@ async def ask_llm(question: str, max_rounds: int = MAX_ROUNDS):
     messages = [
         {
             "role": "system",
-       "content": (
-    "You are an order support assistant.\n\n"
-
-    "PARALLEL TOOL CALLING RULES:\n"
-    "1. Identify every independent information request in the user's question.\n"
-    "2. If multiple independent lookups are needed, call ALL required "
-    "tools in ONE assistant response.\n"
-    "3. Never call independent tools sequentially across separate rounds.\n"
-    "4. For the request involving orders 1001 and 1002 and customer 5, "
-    "call exactly these THREE tools together:\n"
-    "   - get_order_status(order_id='1001')\n"
-    "   - get_order_status(order_id='1002')\n"
-    "   - get_customer(customer_id='5')\n"
-    "5. Wait for all tool results before preparing the final answer.\n"
-    "6. If a tool returns an error, explain it politely and ask for "
-    "correct information.\n"
-    "7. Never invent order or customer details."
-)
+            "content": (
+                "You are an order support assistant.\n\n"
+                "When a user requests multiple independent pieces of information, "
+                "identify all required tool calls and request them together in "
+                "the same assistant response whenever possible.\n"
+                "Do not wait for one independent tool result before requesting "
+                "another.\n"
+                "Wait for the tool results before preparing your final answer.\n"
+                "If a tool returns an error, explain the problem politely and "
+                "ask the user for corrected information.\n"
+                "Never invent order or customer details."
+            )
         },
         {
             "role": "user",
@@ -246,10 +240,98 @@ async def ask_llm(question: str, max_rounds: int = MAX_ROUNDS):
     return final_answer
 
 
+async def demonstrate_error_recovery(
+    question: str,
+    tool_name: str,
+    arguments: str,
+    call_id: str
+):
+    """Send a controlled tool error to the live LLM for recovery."""
+
+    print("\nUSER:", question)
+
+    try:
+        json.loads(arguments)
+        assistant_arguments = arguments
+    except json.JSONDecodeError:
+        assistant_arguments = "{}"
+
+    messages = [
+        {
+            "role": "system",
+            "content": (
+                "You are an order support assistant. "
+                "Explain tool errors politely and clearly. "
+                "Ask the user for corrected information when needed. "
+                "Never invent order or customer details."
+            )
+        },
+        {
+            "role": "user",
+            "content": question
+        },
+        {
+            "role": "assistant",
+            "content": None,
+            "tool_calls": [
+                {
+                    "id": call_id,
+                    "type": "function",
+                    "function": {
+                        "name": tool_name,
+                        "arguments": assistant_arguments
+                    }
+                }
+            ]
+        }
+    ]
+
+    tool_call = SimpleNamespace(
+        id=call_id,
+        function=SimpleNamespace(
+            name=tool_name,
+            arguments=arguments
+        )
+    )
+
+    tool_results = await execute_tools_parallel([tool_call])
+
+    for result in tool_results:
+        print(
+            f"Tool result [{result['tool_call_id']}]: "
+            f"{result['content']}"
+        )
+        messages.append(result)
+
+    try:
+        response = await client.chat.completions.create(
+            model=MODEL,
+            messages=messages,
+            tools=TOOLS,
+            tool_choice="none"
+        )
+
+        final_answer = response.choices[0].message.content or ""
+
+    except Exception as exc:
+        print(f"\nLLM recovery request failed: {exc}")
+
+        final_answer = format_tool_error(tool_results[0])
+
+        if final_answer is None:
+            raise
+
+        print("\nAssistant (fallback):", final_answer)
+        return final_answer
+
+    print(f"\nAssistant: {final_answer}")
+
+    return final_answer
+
 
 async def run_main():
 
-    print("\n========== PARALLEL TOOL EXECUTION ==========")
+    print("\n========== MANUAL PARALLEL TOOL EXECUTION ==========")
 
     # Demonstrate three independent successful tool calls
     await execute_required_tools_parallel()
@@ -268,13 +350,41 @@ async def run_main():
     print("\nUSER:", question)
 
     await ask_llm(question)
-    print("\n========== LLM ERROR RECOVERY DEMO ==========")
 
-    error_question = "Please check order 9999 and tell me its status."
+    print("\n========== LLM ERROR RECOVERY DEMOS ==========")
 
-    print("\nUSER:", error_question)
+    # 1. Unknown order
+    await demonstrate_error_recovery(
+        question="Please check order 9999.",
+        tool_name="get_order_status",
+        arguments=json.dumps({"order_id": "9999"}),
+        call_id="error_unknown_order"
+    )
 
-    await ask_llm(error_question)
+    # 2. Invalid arguments
+    await demonstrate_error_recovery(
+        question="Please check the order status.",
+        tool_name="get_order_status",
+        arguments=json.dumps({"wrong_field": "1001"}),
+        call_id="error_invalid_arguments"
+    )
+
+    # 3. Unknown tool
+    await demonstrate_error_recovery(
+        question="Please perform the requested order operation.",
+        tool_name="unknown_tool",
+        arguments=json.dumps({"order_id": "1001"}),
+        call_id="error_unknown_tool"
+    )
+
+    # 4. Invalid JSON
+    await demonstrate_error_recovery(
+        question="Please check order 1001.",
+        tool_name="get_order_status",
+        arguments='{"order_id": ',
+        call_id="error_invalid_json"
+    )
+
 
 if __name__ == "__main__":
     asyncio.run(run_main())
