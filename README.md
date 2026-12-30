@@ -22,6 +22,7 @@ It also handles tool execution failures without terminating the application and 
 - Implement a reusable asynchronous LLM tool-calling loop.
 - Enable parallel tool calls using `parallel_tool_calls=True`.
 - Test multiple tool calls returned in a single LLM response.
+- Test end-to-end LLM error recovery for four error scenarios.
 - Prevent unlimited tool-calling loops using a maximum round limit.
 
 ## Project Structure
@@ -320,6 +321,26 @@ and provide the correct ID?
 
 The LLM receives the error as a tool message and generates a user-friendly response.
 
+### Automated End-to-End Error Recovery Tests
+
+Four additional tests verify that the actual `ask_llm()` workflow correctly handles tool execution errors.
+
+| Test | Description |
+|---|---|
+| `test_ask_llm_recovers_from_unknown_order` | Sends an unknown-order error back to the LLM and verifies recovery. |
+| `test_ask_llm_recovers_from_invalid_arguments` | Verifies recovery from missing or incorrect tool arguments. |
+| `test_ask_llm_recovers_from_unknown_tool` | Verifies recovery when an unregistered tool is requested. |
+| `test_ask_llm_recovers_from_invalid_json` | Verifies recovery from malformed JSON arguments. |
+
+Each test verifies:
+
+- The tool execution error is returned as a structured JSON result.
+- The original `tool_call_id` is preserved.
+- The tool result is included in the next LLM request.
+- The assistant returns a final text response.
+
+The LLM responses are mocked so these tests run deterministically without requiring an external API call.
+
 ## Installation
 
 ### 1. Clone the Repository
@@ -407,6 +428,10 @@ pytest -v
 | `test_assistant_message_for_invalid_arguments` | Verifies friendly invalid-argument message |
 | `test_assistant_message_for_unknown_tool` | Verifies friendly unknown-tool message |
 | `test_assistant_message_for_invalid_json` | Verifies friendly invalid-JSON message |
+| `test_ask_llm_recovers_from_unknown_order` | Tests end-to-end unknown-order recovery |
+| `test_ask_llm_recovers_from_invalid_arguments` | Tests end-to-end invalid-argument recovery |
+| `test_ask_llm_recovers_from_unknown_tool` | Tests end-to-end unknown-tool recovery |
+| `test_ask_llm_recovers_from_invalid_json` | Tests end-to-end malformed-JSON recovery |
 
 #### Parallel Execution Tests
 
@@ -421,7 +446,7 @@ pytest -v
 Latest complete test execution:
 
 ```text
-collected 11 items
+collected 15 items
 
 tests/test_error_handling.py::test_unknown_order PASSED
 tests/test_error_handling.py::test_invalid_arguments PASSED
@@ -431,26 +456,28 @@ tests/test_error_handling.py::test_assistant_message_for_unknown_order PASSED
 tests/test_error_handling.py::test_assistant_message_for_invalid_arguments PASSED
 tests/test_error_handling.py::test_assistant_message_for_unknown_tool PASSED
 tests/test_error_handling.py::test_assistant_message_for_invalid_json PASSED
+tests/test_error_handling.py::test_ask_llm_recovers_from_unknown_order PASSED
+tests/test_error_handling.py::test_ask_llm_recovers_from_invalid_arguments PASSED
+tests/test_error_handling.py::test_ask_llm_recovers_from_unknown_tool PASSED
+tests/test_error_handling.py::test_ask_llm_recovers_from_invalid_json PASSED
 tests/test_parallel_execution.py::test_three_tools_execute_concurrently PASSED
 tests/test_parallel_execution.py::test_tools_reach_execution_concurrently PASSED
 tests/test_parallel_execution.py::test_llm_requests_three_tools_in_one_round PASSED
 
 ========================
-11 passed in 1.84s
+15 passed in 2.05s
 ========================
 ```
 
-**All 11 automated tests passed.**
+<mark>All 15 automated tests passed.</mark>
 
 ### Additional Verification
 
-The following checks were also performed:
+The following check is used to identify whitespace errors:
 
 ```powershell
 git diff --check
 ```
-
-Result: No whitespace errors.
 
 ## Technologies Used
 
@@ -495,4 +522,4 @@ Repository: https://github.com/kalyanasundar66/Week5_Day3_FirstHalf-Task-1-Paral
 
 **Topic:** Parallel Tools and Error Handling
 
-**Status:** Implementation complete; 11 automated tests passed.
+**Status:** Implementation complete; 15 automated tests passed.
