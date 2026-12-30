@@ -48,7 +48,8 @@ async def execute_required_tools_parallel():
         )
     ]
 
-    print("\nExecuting three independent tools concurrently...")
+    print("\nTool calls in one round: 3")
+    print("Executing all three independent tools concurrently...")
 
     results = await execute_tools_parallel(tool_calls)
 
@@ -155,7 +156,8 @@ async def ask_llm(question: str, max_rounds: int = MAX_ROUNDS):
         {
             "role": "system",
             "content": (
-                "You are a helpful order support assistant. "
+                "You are an order support assistant that follows tool instructions exactly. "
+                 "You MUST identify all independent information requests before calling tools. "
 
                 "IMPORTANT PARALLEL TOOL INSTRUCTIONS: "
 

@@ -18,8 +18,10 @@ It also handles tool execution failures without terminating the application and 
 - Handle unknown tool names.
 - Handle malformed JSON arguments.
 - Return errors as tool results so the LLM can recover.
-- Demonstrate successful tool execution alongside failed tool execution.
-- Implement a reusable LLM tool-calling loop.
+- Demonstrate successful and failed tool execution together.
+- Implement a reusable asynchronous LLM tool-calling loop.
+- Enable parallel tool calls using `parallel_tool_calls=True`.
+- Test multiple tool calls returned in a single LLM response.
 - Prevent unlimited tool-calling loops using a maximum round limit.
 
 ## Project Structure
@@ -102,7 +104,6 @@ Implementation:
 
 ```python
 async def execute_tools_parallel(tool_calls):
-
     results = await asyncio.gather(
         *(
             execute_one_tool(tool_call)
@@ -113,7 +114,7 @@ async def execute_tools_parallel(tool_calls):
     return results
 ```
 
-The synchronous tool functions are executed using `asyncio.to_thread()` so that independent calls can run concurrently.
+The synchronous tool functions are executed using `asyncio.to_thread()` so that independent calls can run concurrently without blocking the event loop.
 
 ### Parallel Execution Demonstration
 
@@ -128,7 +129,8 @@ Example output:
 ```text
 ========== PARALLEL TOOL EXECUTION ==========
 
-Executing three independent tools concurrently...
+Tool calls in one round: 3
+Executing all three independent tools concurrently...
 
 Tool result [parallel_order_1001]:
 {"order_id": "1001", "customer_id": "5",
@@ -142,6 +144,8 @@ Tool result [parallel_customer_5]:
 {"customer_id": "5", "name": "John Smith",
  "email": "john@example.com"}
 ```
+
+This demonstration uses a controlled batch of three independent tool calls to verify concurrent execution.
 
 ## Tool Call ID Handling
 
@@ -183,8 +187,10 @@ Handles missing or incorrect tool arguments.
 
 Example:
 
-```text
-Invalid arguments: missing required order_id
+```json
+{
+    "error": "Invalid arguments: missing required order_id"
+}
 ```
 
 ### 3. Unknown Tool
@@ -244,15 +250,15 @@ The failure of one tool does not prevent the other independent tools from comple
 
 ## LLM Tool-Calling Loop
 
-The project implements a reusable asynchronous tool-calling loop.
+The project implements a reusable asynchronous tool-calling loop using `ask_llm()`.
 
-The workflow:
+### Workflow
 
 1. Send the user request to the LLM.
 2. Check whether the model requests tools.
 3. Execute requested tools concurrently.
 4. Append tool results with matching `tool_call_id` values.
-5. Send the results back to the LLM.
+5. Send results back to the LLM.
 6. Continue until the model returns a normal text response.
 7. Stop after the configured maximum number of rounds.
 
@@ -268,11 +274,25 @@ Parallel tool execution is enabled using:
 parallel_tool_calls=True
 ```
 
-The model is permitted to request independent tools in the same response. Actual grouping depends on the model's tool-selection behaviour.
+The model is permitted to request multiple independent tools in the same response. Actual grouping depends on the model's tool-selection behaviour.
+
+### LLM Parallel Tool-Call Verification
+
+A mocked LLM response is used in the automated tests to verify that three tool calls can be returned together in a single response.
+
+The test checks:
+
+- Three tool calls are present in the same response.
+- Parallel tool calling is enabled.
+- All three tool calls are processed.
+- The next LLM response returns final text.
+- The tool-calling loop completes without requesting another tool round.
+
+This provides deterministic verification of the application's parallel tool-call handling without depending on the live model's tool-selection behaviour.
 
 ## LLM Error Recovery
 
-The application also demonstrates error recovery through the actual LLM tool-calling workflow.
+The application demonstrates error recovery through the actual LLM tool-calling workflow.
 
 Example request:
 
@@ -308,10 +328,10 @@ The LLM receives the error as a tool message and generates a user-friendly respo
 git clone https://github.com/kalyanasundar66/Week5_Day3_FirstHalf-Task-1-Parallel-Tools-and-Error-Handling.git
 ```
 
-### 2. Navigate to the Project
+### 2. Navigate to the Project Directory
 
 ```powershell
-cd "Parallel Tools and Error Handling"
+cd Week5_Day3_FirstHalf-Task-1-Parallel-Tools-and-Error-Handling
 ```
 
 ### 3. Create a Virtual Environment
@@ -379,28 +399,29 @@ pytest -v
 
 | Test | Description |
 |---|---|
-| test_unknown_order | Handles nonexistent order IDs |
-| test_invalid_arguments | Handles incorrect tool arguments |
-| test_unknown_tool | Handles unregistered tools |
-| test_invalid_json | Handles malformed JSON |
-| test_assistant_message_for_unknown_order | Verifies friendly unknown-order message |
-| test_assistant_message_for_invalid_arguments | Verifies friendly invalid-argument message |
-| test_assistant_message_for_unknown_tool | Verifies friendly unknown-tool message |
-| test_assistant_message_for_invalid_json | Verifies friendly invalid-JSON message |
+| `test_unknown_order` | Handles nonexistent order IDs |
+| `test_invalid_arguments` | Handles incorrect tool arguments |
+| `test_unknown_tool` | Handles unregistered tools |
+| `test_invalid_json` | Handles malformed JSON |
+| `test_assistant_message_for_unknown_order` | Verifies friendly unknown-order message |
+| `test_assistant_message_for_invalid_arguments` | Verifies friendly invalid-argument message |
+| `test_assistant_message_for_unknown_tool` | Verifies friendly unknown-tool message |
+| `test_assistant_message_for_invalid_json` | Verifies friendly invalid-JSON message |
 
 #### Parallel Execution Tests
 
 | Test | Description |
 |---|---|
-| test_three_tools_execute_concurrently | Verifies three tool results and matching IDs |
-| test_tools_reach_execution_concurrently | Verifies simultaneous tool execution |
+| `test_three_tools_execute_concurrently` | Verifies three tool results and matching IDs |
+| `test_tools_reach_execution_concurrently` | Verifies simultaneous tool execution |
+| `test_llm_requests_three_tools_in_one_round` | Verifies a mocked LLM response containing three tool calls in one round |
 
 ### Verified Test Results
 
 Latest complete test execution:
 
 ```text
-collected 10 items
+collected 11 items
 
 tests/test_error_handling.py::test_unknown_order PASSED
 tests/test_error_handling.py::test_invalid_arguments PASSED
@@ -412,13 +433,24 @@ tests/test_error_handling.py::test_assistant_message_for_unknown_tool PASSED
 tests/test_error_handling.py::test_assistant_message_for_invalid_json PASSED
 tests/test_parallel_execution.py::test_three_tools_execute_concurrently PASSED
 tests/test_parallel_execution.py::test_tools_reach_execution_concurrently PASSED
+tests/test_parallel_execution.py::test_llm_requests_three_tools_in_one_round PASSED
 
 ========================
-10 passed in 1.90s
+11 passed in 1.84s
 ========================
 ```
 
-All 10 automated tests passed in the latest reported test execution.
+**All 11 automated tests passed.**
+
+### Additional Verification
+
+The following checks were also performed:
+
+```powershell
+git diff --check
+```
+
+Result: No whitespace errors.
 
 ## Technologies Used
 
@@ -441,9 +473,11 @@ All 10 automated tests passed in the latest reported test execution.
 - Parallel execution using `asyncio.gather()`.
 - Running synchronous functions in worker threads.
 - LLM function and tool calling.
+- Parallel tool-call handling.
 - Tool-call ID preservation.
 - Structured error handling.
 - Error recovery through LLM tool responses.
+- Mocking asynchronous API responses.
 - Automated testing with pytest.
 - Preventing unlimited tool-calling loops.
 
@@ -461,4 +495,4 @@ Repository: https://github.com/kalyanasundar66/Week5_Day3_FirstHalf-Task-1-Paral
 
 **Topic:** Parallel Tools and Error Handling
 
-**Status:** Core implementation and 10 automated tests verified.
+**Status:** Implementation complete; 11 automated tests passed.
