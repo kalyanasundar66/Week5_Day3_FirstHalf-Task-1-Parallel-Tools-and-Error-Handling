@@ -1,4 +1,3 @@
-
 import asyncio
 import json
 import time
@@ -8,6 +7,7 @@ from types import SimpleNamespace
 from services import tool_executor
 from services.tool_executor import execute_tools_parallel
 import main
+
 
 def make_tool_call(name, arguments, call_id):
     return SimpleNamespace(
@@ -127,7 +127,18 @@ async def test_llm_requests_three_tools_in_one_round(monkeypatch):
         content=None,
         model_dump=lambda exclude_none=True: {
             "role": "assistant",
-            "tool_calls": []
+            "content": None,
+            "tool_calls": [
+                {
+                    "id": call.id,
+                    "type": "function",
+                    "function": {
+                        "name": call.function.name,
+                        "arguments": call.function.arguments
+                    }
+                }
+                for call in tool_calls
+            ]
         }
     )
 
@@ -146,15 +157,18 @@ async def test_llm_requests_three_tools_in_one_round(monkeypatch):
     ]
 
     request_count = 0
+    second_request_messages = None
 
     async def fake_create(**kwargs):
-        nonlocal request_count
+        nonlocal request_count, second_request_messages
 
         request_count += 1
 
         if request_count == 1:
             assert kwargs["parallel_tool_calls"] is True
             return responses[0]
+
+        second_request_messages = kwargs["messages"]
 
         return responses[1]
 
@@ -171,3 +185,24 @@ async def test_llm_requests_three_tools_in_one_round(monkeypatch):
     assert len(tool_calls) == 3
     assert request_count == 2
     assert result == "All three tool results were received successfully."
+
+    # Verify all three tool results reached the second LLM request
+    assert second_request_messages is not None
+
+    tool_messages = [
+        message
+        for message in second_request_messages
+        if message.get("role") == "tool"
+    ]
+
+    assert len(tool_messages) == 3
+
+    # Verify matching tool_call_id values
+    assert [
+        message["tool_call_id"] for message in tool_messages
+    ] == ["llm_call_1", "llm_call_2", "llm_call_3"]
+
+    # Verify the actual tool results
+    assert json.loads(tool_messages[0]["content"])["order_id"] == "1001"
+    assert json.loads(tool_messages[1]["content"])["order_id"] == "1002"
+    assert json.loads(tool_messages[2]["content"])["customer_id"] == "5"

@@ -155,42 +155,24 @@ async def ask_llm(question: str, max_rounds: int = MAX_ROUNDS):
     messages = [
         {
             "role": "system",
-            "content": (
-                "You are an order support assistant that follows tool instructions exactly. "
-                 "You MUST identify all independent information requests before calling tools. "
+       "content": (
+    "You are an order support assistant.\n\n"
 
-                "IMPORTANT PARALLEL TOOL INSTRUCTIONS: "
-
-                "When the user asks for multiple independent pieces of "
-                "information, you MUST request every required tool in the "
-                "SAME assistant response. "
-
-                "Do not call these tools one by one across multiple rounds. "
-
-                "For orders 1001 and 1002 and customer 5, you MUST make "
-                "exactly THREE tool calls in the first response: "
-
-                "get_order_status(order_id='1001'), "
-                "get_order_status(order_id='1002'), and "
-                "get_customer(customer_id='5'). "
-
-                "All three calls are independent and must be requested together. "
-
-                "For example, for orders 1001 and 1002 and customer 5, "
-                "request these THREE tool calls together: "
-
-                "1. get_order_status with order_id='1001'. "
-                "2. get_order_status with order_id='1002'. "
-                "3. get_customer with customer_id='5'. "
-
-                "Do not wait for one tool result before requesting another "
-                "when the calls are independent. "
-
-                "When a tool returns an error, explain the problem politely "
-                "and ask for corrected information. "
-
-                "Never invent missing order or customer details."
-            )
+    "PARALLEL TOOL CALLING RULES:\n"
+    "1. Identify every independent information request in the user's question.\n"
+    "2. If multiple independent lookups are needed, call ALL required "
+    "tools in ONE assistant response.\n"
+    "3. Never call independent tools sequentially across separate rounds.\n"
+    "4. For the request involving orders 1001 and 1002 and customer 5, "
+    "call exactly these THREE tools together:\n"
+    "   - get_order_status(order_id='1001')\n"
+    "   - get_order_status(order_id='1002')\n"
+    "   - get_customer(customer_id='5')\n"
+    "5. Wait for all tool results before preparing the final answer.\n"
+    "6. If a tool returns an error, explain it politely and ask for "
+    "correct information.\n"
+    "7. Never invent order or customer details."
+)
         },
         {
             "role": "user",
@@ -280,8 +262,7 @@ async def run_main():
     print("\n========== LLM TOOL-CALLING DEMO ==========")
 
     question = (
-        "Check the status of orders 1001 and 1002 "
-        "and retrieve customer 5."
+        "Status of orders 1001 and 1002 and customer 5"
     )
 
     print("\nUSER:", question)
